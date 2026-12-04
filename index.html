@@ -1431,11 +1431,14 @@ const SUP_CSS = `
 .sup.fit>.wrap>table tr,.sup.fit>table tr{height:var(--rh)}.sup.fit>.wrap>table{width:56%}.sup.fit .ttl{font-size:16pt;margin-bottom:3mm}.sup.fit th,.sup.fit td{height:auto}
 .sup .cnt td{font-weight:700}.sup td.tot{background:#FFF7D6;font-weight:800}
 .sup .sub{font-size:6.5pt;font-weight:400;color:#333;white-space:normal;line-height:1.1}
+.sup table.fx{table-layout:fixed;width:100%}.sup table.fx th,.sup table.fx td{white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
+.sup .tm{display:block;font-weight:400;font-size:.78em}
+.sup.tp th,.sup.tp td{font-size:7.5pt;height:7.6mm;padding:.3pt 1pt;line-height:1.15}.sup.tp td.nm{font-size:8pt}
 `;
 const supCls = c => (c.kind ? `c${c.kind}` : '');
 // A4 세로 한 장의 약 90%를 채우도록 행 높이·글씨 크기를 정한다 (표 행 수 기준)
 function supA4Fit(nRows) {
-  const rowMM = Math.max(3.6, Math.min(9, 246 / Math.max(1, nRows)));
+  const rowMM = Math.max(3.6, Math.min(12, 246 / Math.max(1, nRows)));
   const fs = Math.max(7.5, Math.min(12, rowMM * 2.835 * 0.56));
   return `--rh:${rowMM.toFixed(2)}mm;font-size:${fs.toFixed(1)}pt`;
 }
@@ -1444,7 +1447,7 @@ function supDayHTML(m, day, examTitle, chk) {
   const head = `<tr><th rowspan="2">번호</th><th rowspan="2">성명</th><th rowspan="2">담임반</th><th rowspan="2" class="mvh">이동반</th>${S.map(s => `<th class="ph">${s.p}교시</th>`).join('')}</tr><tr>${S.map(s => `<th class="ph" style="font-weight:400;font-size:6.5pt">${esc(s.time) || '감독'}</th>`).join('')}</tr>`;
   const body = m.teachers.map((t, i) => `<tr><td>${i + 1}</td><td class="nm">${esc(t.name)}</td><td>${esc(t.home || '')}</td><td class="mv">${esc(t.home ? m.moveRoomOf(t.home) : '')}</td>${S.map(s => { const c = supCell(m, s, t.name), e = chk && chk.cellErr[s.key] && chk.cellErr[s.key][t.name]; return `<td class="${supCls(c)}${e ? ' err' : ''}">${esc(c.text)}</td>`; }).join('')}</tr>`).join('');
   const subRow = s => GRADES.map(g => { const l = s.subs[g]; const t = s.classG.includes(g) ? '수업' : l.length ? l.join('/') : '-'; return `<td class="${l.length && !s.classG.includes(g) && l.some(x => !isSelf(x)) ? 'yl' : ''}">${esc(t)}</td>`; }).join('');
-  const ttb = `<div class="box"><div class="bh">시험 시간표</div><table><thead><tr><th>교시</th><th>시간</th>${GRADES.map(g => `<th>${g}학년</th>`).join('')}</tr></thead><tbody>${S.map(s => `<tr><td>${s.p}교시</td><td style="font-size:7pt">${esc(s.time)}</td>${subRow(s)}</tr>`).join('')}</tbody></table></div>`;
+  const ttb = `<div class="box"><div class="bh">시험 시간표</div><table><thead><tr><th style="white-space:nowrap;width:9mm">교시</th><th style="width:16mm">시간</th>${GRADES.map(g => `<th>${g}학년</th>`).join('')}</tr></thead><tbody>${S.map(s => `<tr><td style="white-space:nowrap">${s.p}교시</td><td style="font-size:7pt">${esc(s.time)}</td>${subRow(s)}</tr>`).join('')}</tbody></table></div>`;
   const who = (s, pred) => m.teachers.filter(t => pred(supCell(m, s, t.name))).map(t => t.name);
   const hqb = `<div class="box"><div class="bh">고사본부 대기 (♣ 출제자)</div><table><tbody>${S.map(s => `<tr><td style="width:13mm">${s.p}교시</td><td style="text-align:left">${esc(m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => `${t.name}(${s.info[t.name].hq})`).join(', ') || '-')}</td></tr>`).join('')}</tbody></table></div>`;
   const posts = (m.sup.posts || []).filter(p => p.name);
@@ -1463,7 +1466,7 @@ function supClassHTML(m, day, examTitle) {
   const supName = (s, room) => (s.spos.includes(`S|${room}`) && supSA(m, s)[room] ? `${supSA(m, s)[room]}*` : '');
   const sub2 = (s, room) => { const b = s.pos.includes(`R|${room}|부`) ? nameOf(s, `R|${room}|부`) : '', x = supName(s, room); return [b, x].filter(Boolean).join(', '); };
   const wNames = s => s.pos.filter(c => c[0] === 'W').map(c => nameOf(s, c)).filter(Boolean).join(', ');
-  const head = `<tr><th rowspan="2" style="width:9mm">학년</th><th rowspan="2">반</th>${S.map(s => `<th colspan="${SP}" class="ph">${s.p}교시 <span style="font-weight:400;font-size:6.5pt">${esc(s.time)}</span></th>`).join('')}</tr><tr>${S.map(() => '<th>제1감독(정)</th><th>제2감독(부)</th>').join('')}</tr>`;
+  const head = `<tr><th rowspan="2" style="width:13mm">학년</th><th rowspan="2" style="width:${S.length > 3 ? 15 : 17}mm">반</th>${S.map(s => `<th colspan="${SP}" class="ph">${s.p}교시${s.time ? `<span class="tm">${esc(s.time)}</span>` : ''}</th>`).join('')}</tr><tr>${S.map(() => '<th style="font-size:.8em">제1감독(정)</th><th style="font-size:.8em">제2감독(부)</th>').join('')}</tr>`;
   const rows = [];
   m.present.forEach(g => {
     const cs = m.classes[g] || [];
@@ -1480,18 +1483,49 @@ function supClassHTML(m, day, examTitle) {
   (m.sup.posts || []).filter(p => p.name).forEach((p, i) => rows.push(`<tr>${i === 0 ? `<td rowspan="${(m.sup.posts || []).filter(x => x.name).length}" class="lb cC">복도</td>` : ''}<td class="lb cC">${esc(p.name)}</td>${S.map(s => `<td colspan="${SP}">${esc(nameOf(s, `C|${p.name}`))}</td>`).join('')}</tr>`));
   if (S.some(s => s.pos.some(c => c[0] === 'W'))) rows.push(`<tr><td colspan="2" class="lb">대기</td>${S.map(s => `<td colspan="${SP}" class="cW">${esc(wNames(s))}</td>`).join('')}</tr>`);
   rows.push(`<tr><td colspan="2" class="lb cH">본부 ♣</td>${S.map(s => `<td colspan="${SP}" style="white-space:normal">${esc(m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => t.name).join(', '))}</td>`).join('')}</tr>`);
-  return `<div class="sup fit" style="${supA4Fit(rows.length + 2)}"><div class="ttl">${esc(examTitle)} ${esc(day.md)} 반별 감독표</div><table class="full"><thead>${head}</thead><tbody>${rows.join('')}</tbody></table>${S.some(s => s.spos.length) ? '<div style="margin-top:1.5mm;font-size:8pt;color:#334155">※ 이름 뒤 * 표시 = 지원 감독</div>' : ''}</div>`;
+  return `<div class="sup fit" style="${supA4Fit(rows.length + 2)}"><div class="ttl">${esc(examTitle)} ${esc(day.md)} 반별 감독표</div><table class="full fx"><thead>${head}</thead><tbody>${rows.join('')}</tbody></table>${S.some(s => s.spos.length) ? '<div style="margin-top:1.5mm;font-size:8pt;color:#334155">※ 이름 뒤 * 표시 = 지원 감독</div>' : ''}</div>`;
 }
 function supTeacherHTML(m, examTitle, counts, chk) {
   const S = m.slots;
   const dl = i => (i > 0 && S[i - 1].d !== S[i].d ? ' style="border-left:2px solid #000"' : '');
   const head = `<tr><th rowspan="2">교사</th>${m.days.map(d => `<th colspan="${d.slots.length}" style="background:#DCE6F1">${esc(d.sh)}</th>`).join('')}<th rowspan="2">교실</th><th rowspan="2">복도</th><th rowspan="2">수업</th><th rowspan="2">대기</th><th rowspan="2" style="background:#DDEBF7">합계</th><th rowspan="2">모고</th><th rowspan="2">이전</th><th rowspan="2" class="tot">총계</th></tr>`
-    + `<tr>${S.map((s, i) => `<th class="ph"${dl(i)}>${s.p}교시<div class="sub">${esc(GRADES.map(g => s.subs[g].join('/')).filter(Boolean).join(' · '))}</div></th>`).join('')}</tr>`;
-  const body = m.teachers.map(t => { const c = counts[t.name]; return `<tr><td class="nm">${esc(t.name)}</td>${S.map((s, i) => { const x = supCell(m, s, t.name), e = chk && chk.cellErr[s.key] && chk.cellErr[s.key][t.name]; return `<td class="${supCls(x)}${e ? ' err' : ''}"${dl(i)}>${esc(x.short || x.text)}</td>`; }).join('')}<td>${c.room}</td><td>${c.cor || ''}</td><td>${c.cls || ''}</td><td>${c.stb || ''}</td><td style="background:#EEF5FB;font-weight:700">${c.sum}</td><td>${c.mock || ''}</td><td>${c.prev || ''}</td><td class="tot">${c.total}</td></tr>`; }).join('');
-  return `<div class="sup"><div class="ttl">${esc(examTitle)} 감독 편성표 (교사별)</div><table class="full"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    + `<tr>${S.map((s, i) => `<th class="ph"${dl(i)}>${s.p}교시</th>`).join('')}</tr>`;
+  const rowOf = t => { const c = counts[t.name]; return `<tr><td class="nm">${esc(t.name)}</td>${S.map((s, i) => { const x = supCell(m, s, t.name), e = chk && chk.cellErr[s.key] && chk.cellErr[s.key][t.name]; return `<td class="${supCls(x)}${e ? ' err' : ''}"${dl(i)}>${esc(x.short || x.text)}</td>`; }).join('')}<td>${c.room}</td><td>${c.cor || ''}</td><td>${c.cls || ''}</td><td>${c.stb || ''}</td><td style="background:#EEF5FB;font-weight:700">${c.sum}</td><td>${c.mock || ''}</td><td>${c.prev || ''}</td><td class="tot">${c.total}</td></tr>`; };
+  // A4 세로 한 장에 30명씩 (머리행은 쪽마다 반복)
+  const per = 32, T = m.teachers, n = Math.max(1, Math.ceil(T.length / per)), sz = Math.ceil(T.length / n);
+  const cols = `<colgroup><col style="width:15mm">${S.map(() => '<col>').join('')}${Array.from({ length: 8 }, () => '<col style="width:7mm">').join('')}</colgroup>`;
+  return Array.from({ length: n }, (_, k) => `<div class="sup tp"><div class="ttl">${esc(examTitle)} 감독 편성표 (교사별)${n > 1 ? ` <span style="font-size:9pt;font-weight:400">(${k + 1}/${n})</span>` : ''}</div><table class="full fx">${cols}<thead>${head}</thead><tbody>${T.slice(k * sz, (k + 1) * sz).map(rowOf).join('')}</tbody></table></div>`);
 }
 function supAllPages(m, examTitle, counts) {
-  return [...m.days.map(d => supDayHTML(m, d, examTitle)), ...m.days.map(d => supClassHTML(m, d, examTitle)), supTeacherHTML(m, examTitle, counts)];
+  return [...m.days.map(d => supDayHTML(m, d, examTitle)), ...m.days.map(d => supClassHTML(m, d, examTitle)), ...[].concat(supTeacherHTML(m, examTitle, counts))];
+}
+
+/* ---- 글자가 칸에 들어가는지 어림하기 (한글 1em, 영문·숫자 0.56em) ---- */
+const textEm = t => { let w = 0; for (const ch of String(t)) w += /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff♣★]/.test(ch) ? 1 : ch === ' ' ? 0.3 : 0.56; return w; };
+// 줄 수 어림: 공백·쉼표에서 줄을 바꾸고, 그래도 넘치면 글자 단위로 나눈다
+const textLines = (t, em, availPt, pt) => String(t).split('\n').reduce((n, line) => {
+  const cap = Math.max(1, availPt / pt); let k = 1, cur = 0;
+  line.split(/(?<=[ ,·/])/).forEach(w => { const e = textEm(w); if (cur && cur + e > cap) { k++; cur = 0; } cur += e; while (cur > cap) { k++; cur -= cap; } });
+  return n + k;
+}, 0);
+// 엑셀: 내용이 잘리지 않도록 행 높이를 늘린다 (병합 칸은 합친 폭 기준, 여러 행 병합 칸은 제외)
+function xlGrowRows(ws, r1, r2, nC) {
+  const span = {}, cover = {};
+  (ws.model.merges || []).forEach(a => { const [p, q] = a.split(':'); const d = x => { const m = x.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [+m[2], c]; }; const [ra, ca] = d(p), [rb, cb] = d(q || p); span[`${ra}-${ca}`] = { rs: rb - ra + 1, ce: cb }; for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) if (r !== ra || c !== ca) cover[`${r}-${c}`] = 1; });
+  const colPt = c => ((ws.getColumn(c).width || 9) * 7 + 5) * 0.75;
+  for (let r = r1; r <= r2; r++) {
+    let need = 0;
+    for (let c = 1; c <= nC; c++) {
+      if (cover[`${r}-${c}`]) continue;
+      const g = span[`${r}-${c}`]; if (g && g.rs > 1) continue;
+      const x = ws.getCell(r, c), v = x.value; if (v == null || v === '') continue;
+      const al = x.alignment || {}; if (al.shrinkToFit || (al.vertical === 'top' && al.horizontal === 'left')) continue;
+      let w = 0; for (let k = c; k <= (g ? g.ce : c); k++) w += colPt(k);
+      const pt = (x.font && x.font.size) || 9, lines = textLines(v, 0, w - 5, pt * 1.02);
+      need = Math.max(need, lines * pt * 1.28 + 3);
+    }
+    const row = ws.getRow(r); if (need > (row.height || 15)) row.height = Math.ceil(need * 4) / 4;
+  }
 }
 
 /* ---- 엑셀 (A4 세로, 시트마다 1장에 맞춤) ---- */
@@ -1510,15 +1544,17 @@ function buildSupWorkbook(m, examTitle, counts) {
   const sheetName = s => s.replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 31);
   // A4 세로 인쇄 영역의 약 90%를 채우도록 행 높이·열 너비·글씨를 키우거나 줄인다 (제목 1행 제외)
   const fitA4 = (ws, lastRow, lastCol) => {
-    const W = 524, H = 752 - (ws.getRow(1).height || 30.75), n = lastRow - 1;
-    const h = Math.max(12, Math.min(40, H / n)), f = Math.max(0.9, Math.min(1.45, h / 16.4));
+    const W = 524, H = 752 - (ws.getRow(1).height || 30.75);
+    const hb = {}; let sum = 0; for (let r = 2; r <= lastRow; r++) { hb[r] = ws.getRow(r).height || 16.4; sum += hb[r]; }
+    const z = H / sum, f = Math.max(0.9, Math.min(1.2, z)), done = new Set(); // 병합 칸은 한 번만 키운다
     for (let r = 2; r <= lastRow; r++) {
-      ws.getRow(r).height = h;
-      for (let c = 1; c <= lastCol; c++) { const x = ws.getCell(r, c); if (x.font && x.font.size) x.font = { ...x.font, size: Math.round(x.font.size * f * 2) / 2 }; }
+      ws.getRow(r).height = Math.max(12, Math.min(48, hb[r] * z));
+      for (let c = 1; c <= lastCol; c++) { const x0 = ws.getCell(r, c), x = x0.isMerged && x0.master ? x0.master : x0; if (done.has(x.address)) continue; done.add(x.address); if (x.font && x.font.size) x.font = { ...x.font, size: Math.round(x.font.size * f * 2) / 2 }; }
     }
     const pt = Array.from({ length: lastCol }, (_, i) => (Math.trunc((ws.getColumn(i + 1).width || 9) * 7 + 5)) * 0.75);
     const k = W / pt.reduce((a, b) => a + b, 0);
     pt.forEach((v, i) => { ws.getColumn(i + 1).width = Math.max(1, Math.round(((v * k) / 0.75 - 5) / 7 * 10) / 10); });
+    xlGrowRows(ws, 2, lastRow, lastCol);
   };
   // 1) 일자별 전체 감독표
   m.days.forEach(day => {
@@ -1542,7 +1578,7 @@ function buildSupWorkbook(m, examTitle, counts) {
     cell(r, R0, '교시', { bold: true, fill: 'FFE7E6E6' }); cell(r, R0 + 1, '시간', { bold: true, fill: 'FFE7E6E6' }); GRADES.forEach((g, k) => cell(r, R0 + 2 + k, `${g}학년`, { bold: true, fill: 'FFE7E6E6' })); r++;
     S.forEach(s => {
       cell(r, R0, `${s.p}교시`); cell(r, R0 + 1, s.time || '', { size: 8 });
-      GRADES.forEach((g, k) => { const l = s.subs[g], cls = s.classG.includes(g); cell(r, R0 + 2 + k, cls ? '수업' : l.join('/') || '-', { size: 7, fill: !cls && l.some(x => !isSelf(x)) ? 'FFFFFF00' : undefined, align: { vertical: 'middle', horizontal: 'center', shrinkToFit: true } }); });
+      GRADES.forEach((g, k) => { const l = s.subs[g], cls = s.classG.includes(g); cell(r, R0 + 2 + k, cls ? '수업' : l.join('/') || '-', { size: 7, fill: !cls && l.some(x => !isSelf(x)) ? 'FFFFFF00' : undefined }); });
       r++;
     });
     r++;
@@ -1576,7 +1612,7 @@ function buildSupWorkbook(m, examTitle, counts) {
     ws.mergeCells(1, 1, 1, last); cell(1, 1, `${examTitle} ${day.md} 반별 감독표`, { size: 16, bold: true, border: false }); ws.getRow(1).height = 30.75;
     ws.mergeCells(2, 1, 3, 1); cell(2, 1, '학년', { bold: true, fill: 'FFE7E6E6' }); cell(3, 1, null, { fill: 'FFE7E6E6' });
     ws.mergeCells(2, 2, 3, 2); cell(2, 2, '반', { bold: true, fill: 'FFE7E6E6' }); cell(3, 2, null, { fill: 'FFE7E6E6' });
-    S.forEach((s, j) => { const c = col0(j); span(2, c, `${s.p}교시 ${s.time || ''}`.trim(), { bold: true, fill: 'FFC49DD6' }); cell(3, c, '제1감독(정)', { bold: true, fill: 'FFE7E6E6' }); cell(3, c + 1, '제2감독(부)', { bold: true, fill: 'FFE7E6E6' }); });
+    S.forEach((s, j) => { const c = col0(j); span(2, c, s.time ? `${s.p}교시\n${s.time.replace(/\s+/g, '')}` : `${s.p}교시`, { bold: true, fill: 'FFC49DD6' }); cell(3, c, '제1감독\n(정)', { bold: true, fill: 'FFE7E6E6', size: 8 }); cell(3, c + 1, '제2감독\n(부)', { bold: true, fill: 'FFE7E6E6', size: 8 }); });
     const nameOf = (s, code) => m.teachers.filter(t => ((m.sup.assign || {})[s.key] || {})[t.name] === code).map(t => t.name).join(', ');
     let r = 4;
     m.present.forEach(g => {
@@ -1603,11 +1639,13 @@ function buildSupWorkbook(m, examTitle, counts) {
     S.forEach((s, j) => span(r, col0(j), m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => t.name).join(', '), { size: 8 }));
     if (S.some(s => s.spos.length)) { r++; ws.mergeCells(r, 1, r, last); cell(r, 1, '※ 이름 뒤 * 표시 = 지원 감독', { size: 9, border: false, align: { horizontal: 'left', vertical: 'middle' } }); }
     for (let k = 2; k <= r; k++) ws.getRow(k).height = 16.4;
-    ws.getColumn(1).width = 7; ws.getColumn(2).width = 9; for (let c = 3; c <= last; c++) ws.getColumn(c).width = 12;
+    ws.getColumn(1).width = 8; ws.getColumn(2).width = 9; for (let c = 3; c <= last; c++) ws.getColumn(c).width = 12;
+    ws.getRow(2).height = 28; ws.getRow(3).height = 24;
     fitA4(ws, r, last);
   });
   // 3) 교사(전체) — 결재용 · 다음 시험 때 '이전 감독 횟수'로 불러올 수 있음
-  const ws = wb.addWorksheet('교사(전체)', page({ }));
+  const ws = wb.addWorksheet('교사(전체)', page({ orientation: 'landscape', fitToHeight: 0, printTitlesRow: '1:2', margins: { left: .3, right: .3, top: .6, bottom: .45, header: .25, footer: .2 } })); // A4 가로, 폭만 한 장에 맞추고 길면 다음 쪽으로 (머리행 반복)
+  ws.__multiPage = true;
   ws.headerFooter = { oddHeader: `&C&"맑은 고딕,Bold"&12${examTitle} 감독 편성표 (교사별)`, oddFooter: '&C&8&P / &N' };
   ws.__hwpTitle = `${examTitle} 감독 편성표 (교사별)`;
   const cell = mk(ws), S = m.slots, nS = S.length, C0 = 2 + nS;
@@ -1615,16 +1653,19 @@ function buildSupWorkbook(m, examTitle, counts) {
   let c = 2; m.days.forEach(d => { if (d.slots.length > 1) ws.mergeCells(1, c, 1, c + d.slots.length - 1); cell(1, c, d.sh, { bold: true, fill: 'FFDCE6F1' }); for (let k = 1; k < d.slots.length; k++) cell(1, c + k, null, { fill: 'FFDCE6F1' }); c += d.slots.length; });
   ['교실', '복도', '수업', '대기', '합계', '모고', '이전', '총계'].forEach((t, k) => { ws.mergeCells(1, C0 + k, 2, C0 + k); cell(1, C0 + k, t, { bold: true, fill: t === '총계' ? 'FFFFF2CC' : 'FFE7E6E6' }); cell(2, C0 + k, null, { fill: t === '총계' ? 'FFFFF2CC' : 'FFE7E6E6' }); });
   cell(2, 1, '교사', { bold: true, fill: 'FFE7E6E6' });
-  S.forEach((s, j) => cell(2, 2 + j, `${s.p}교시\n(${GRADES.map(g => s.subs[g].join('/')).filter(Boolean).join('/')})`, { size: 7, fill: 'FFC49DD6' }));
-  ws.getRow(1).height = 21.75; ws.getRow(2).height = 34;
+  S.forEach((s, j) => cell(2, 2 + j, `${s.p}교시`, { size: 8, bold: true, fill: 'FFC49DD6' }));
+  ws.getRow(1).height = 18; ws.getRow(2).height = 16;
   m.teachers.forEach((t, i) => {
     const r = 3 + i, k = counts[t.name];
     cell(r, 1, t.name, { bold: true });
-    S.forEach((s, j) => { const x = supCell(m, s, t.name); codeCell(cell, r, 2 + j, { ...x, text: x.short || x.text }); });
-    [k.room, k.cor || '', k.cls || '', k.stb || '', k.sum, k.mock || '', k.prev || '', k.total].forEach((v, q) => cell(r, C0 + q, v, { bold: q === 4 || q === 7, fill: q === 7 ? 'FFFFF2CC' : q === 4 ? 'FFDDEBF7' : undefined }));
-    ws.getRow(r).height = 21.75;
+    S.forEach((s, j) => { const x = supCell(m, s, t.name); codeCell(cell, r, 2 + j, { ...x, text: x.short || x.text }); ws.getCell(r, 2 + j).font = { ...ws.getCell(r, 2 + j).font, size: 8 }; });
+    [k.room, k.cor || '', k.cls || '', k.stb || '', k.sum, k.mock || '', k.prev || '', k.total].forEach((v, q) => cell(r, C0 + q, v, { size: 8.5, bold: q === 4 || q === 7, fill: q === 7 ? 'FFFFF2CC' : q === 4 ? 'FFDDEBF7' : undefined }));
+    ws.getRow(r).height = 16;
   });
-  ws.getColumn(1).width = 8.2; S.forEach((_, j) => { ws.getColumn(2 + j).width = 8.4; }); for (let q = 0; q < 8; q++) ws.getColumn(C0 + q).width = 5.2;
+  // A4 세로 폭(524pt)에 맞춰 열 너비를 정한 뒤, 두 줄이 필요한 칸만 행을 늘린다
+  { const W = 770, nameW = 48, cntW = 24, slotW = Math.max(26, (W - nameW - cntW * 8) / Math.max(1, nS)), u = pt => Math.round((pt / 0.75 - 5) / 7 * 10) / 10;
+    ws.getColumn(1).width = u(nameW); S.forEach((_, j) => { ws.getColumn(2 + j).width = u(slotW); }); for (let q = 0; q < 8; q++) ws.getColumn(C0 + q).width = u(cntW); }
+  xlGrowRows(ws, 1, 2 + m.teachers.length, C0 + 7);
   ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 2 }];
   return wb;
 }
@@ -1733,7 +1774,7 @@ async function pagesToPdf(pages, onProgress) {
   host.style.cssText = 'position:fixed;left:-30000px;top:0;width:1400px;height:2000px;border:0';
   document.body.appendChild(host);
   const doc = host.contentDocument;
-  doc.open(); doc.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${PRINT_CSS}html,body{margin:0;padding:0;background:#fff}</style></head><body><div id="pg" style="display:inline-block;background:#fff"></div></body></html>`); doc.close();
+  doc.open(); doc.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${PRINT_CSS}html,body{margin:0;padding:0;background:#fff}</style></head><body><div id="pg" style="display:inline-block;background:#fff;padding:2px 3px 2px 2px"></div></body></html>`); doc.close();
   try {
     if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
     for (let i = 0; i < pages.length; i++) {
@@ -1741,7 +1782,8 @@ async function pagesToPdf(pages, onProgress) {
       const el = doc.getElementById('pg');
       el.innerHTML = pages[i];
       await new Promise(r => setTimeout(r, 30));
-      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: 1400, foreignObjectRendering: true });
+      const pw = Math.max(el.scrollWidth, el.firstElementChild ? el.firstElementChild.scrollWidth : 0), ph = Math.max(el.scrollHeight, el.firstElementChild ? el.firstElementChild.scrollHeight : 0);
+      const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: Math.max(1400, pw + 20), width: pw, height: ph, foreignObjectRendering: true });
       const wmm = canvas.width / 2 / MM, hmm = canvas.height / 2 / MM;
       const z = Math.min(190 / wmm, 277 / hmm, 1), w = wmm * z, h = hmm * z;
       if (i) pdf.addPage('a4', 'portrait');
@@ -1801,7 +1843,7 @@ function hwpxTable(ws, st, ids, opt) {
   const rows = []; for (let r = R0 + 1; r <= nR; r++) rows.push(r);
   const rowPt = r => ws.getRow(r).height || 15;
   const totalH = rows.reduce((a, r) => a + rowPt(r) * 100, 0);
-  const s = Math.max(0.62, Math.min(1.3, opt.height * 0.97 / totalH)), fs = Math.max(0.78, Math.min(1.15, s < 1 ? s + 0.1 : s));
+  const s = opt.noShrink ? 1 : Math.max(0.62, Math.min(1.3, opt.height * 0.97 / totalH)), fs = opt.noShrink ? (opt.fontScale || 1) : Math.max(0.78, Math.min(1.15, s < 1 ? s + 0.1 : s));
   const rowH = r => Math.round(rowPt(r) * 100 * s);
   const hex = argb => (argb && /^[0-9A-F]{8}$/i.test(argb) ? `#${argb.slice(2)}` : null);
   const trs = rows.map((r, ri) => {
@@ -1819,7 +1861,7 @@ function hwpxTable(ws, st, ids, opt) {
       let h = 0; for (let k = 0; k < rs; k++) h += rowH(r + k);
       const paras = v.split('\n').map(t => `<hp:p id="${ids.p++}" paraPrIDRef="${ppId}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${cpId}">${t ? `<hp:t>${xesc(t)}</hp:t>` : '<hp:t/>'}</hp:run></hp:p>`).join('');
       tcs.push(`<hp:tc name="" header="${ri < (opt.headRows || 0) ? 1 : 0}" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${st.border(line, fill)}"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="${al.vertical === 'top' ? 'TOP' : 'CENTER'}" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${paras}</hp:subList>`
-        + `<hp:cellAddr colAddr="${c - 1}" rowAddr="${ri}"/><hp:cellSpan colSpan="${cs}" rowSpan="${rs}"/><hp:cellSz width="${w}" height="${h}"/><hp:cellMargin left="113" right="113" top="28" bottom="28"/></hp:tc>`);
+        + `<hp:cellAddr colAddr="${c - 1}" rowAddr="${ri}"/><hp:cellSpan colSpan="${cs}" rowSpan="${rs}"/><hp:cellSz width="${w}" height="${h}"/><hp:cellMargin left="57" right="57" top="28" bottom="28"/></hp:tc>`);
     }
     return `<hp:tr>${tcs.join('')}</hp:tr>`;
   });
@@ -1843,7 +1885,7 @@ async function buildSupHwpx(m, examTitle, counts) {
     const cp = st.char(15, true), pp = st.para('CENTER', 130);
     paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="${i ? 1 : 0}" columnBreak="0" merged="0"><hp:run charPrIDRef="${cp}">${i === 0 ? secPr : ''}</hp:run><hp:run charPrIDRef="${cp}"><hp:t>${xesc(title)}</hp:t></hp:run></hp:p>`);
     const headRows = 2;
-    paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${st.para('CENTER', 100)}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${st.char(9)}">${hwpxTable(ws, st, ids, { skipRows: skip, width: BW, height: BH - 1500, headRows })}<hp:t/></hp:run></hp:p>`);
+    paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${st.para('CENTER', 100)}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${st.char(9)}">${hwpxTable(ws, st, ids, { skipRows: skip, width: BW, height: BH - 1500, headRows, noShrink: !!ws.__multiPage, fontScale: ws.__multiPage ? 0.85 : 1 })}<hp:t/></hp:run></hp:p>`);
   });
   const section = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?><hs:sec ${HWPX_NS}>${paras.join('')}</hs:sec>`;
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
