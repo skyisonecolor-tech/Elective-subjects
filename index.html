@@ -1455,10 +1455,12 @@ function supDayHTML(m, day, examTitle, chk) {
 function supClassHTML(m, day, examTitle) {
   const S = day.slots;
   const nameOf = (s, code) => m.teachers.filter(t => ((m.sup.assign || {})[s.key] || {})[t.name] === code).map(t => t.name).join(', ');
-  const hasS = S.some(s => s.spos.length || Object.keys(supSA(m, s)).length), SP = hasS ? 3 : 2; // 지원 감독이 있는 날은 열 하나 추가
-  const sCell = (s, room) => (hasS ? (s.spos.includes(`S|${room}`) ? `<td class="cS">${esc(supSA(m, s)[room] || '')}</td>` : '<td><span class="z">-</span></td>') : '');
+  const SP = 2;
+  // 지원 감독은 제2감독(부) 칸에 '이름*'으로 적는다
+  const supName = (s, room) => (s.spos.includes(`S|${room}`) && supSA(m, s)[room] ? `${supSA(m, s)[room]}*` : '');
+  const sub2 = (s, room) => { const b = s.pos.includes(`R|${room}|부`) ? nameOf(s, `R|${room}|부`) : '', x = supName(s, room); return [b, x].filter(Boolean).join(', '); };
   const wNames = s => s.pos.filter(c => c[0] === 'W').map(c => nameOf(s, c)).filter(Boolean).join(', ');
-  const head = `<tr><th rowspan="2" style="width:9mm">학년</th><th rowspan="2">반</th>${S.map(s => `<th colspan="${SP}" class="ph">${s.p}교시 <span style="font-weight:400;font-size:6.5pt">${esc(s.time)}</span></th>`).join('')}</tr><tr>${S.map(() => `<th>제1감독(정)</th><th>제2감독(부)</th>${hasS ? '<th class="cS">지원</th>' : ''}`).join('')}</tr>`;
+  const head = `<tr><th rowspan="2" style="width:9mm">학년</th><th rowspan="2">반</th>${S.map(s => `<th colspan="${SP}" class="ph">${s.p}교시 <span style="font-weight:400;font-size:6.5pt">${esc(s.time)}</span></th>`).join('')}</tr><tr>${S.map(() => '<th>제1감독(정)</th><th>제2감독(부)</th>').join('')}</tr>`;
   const rows = [];
   m.present.forEach(g => {
     const cs = m.classes[g] || [];
@@ -1466,15 +1468,16 @@ function supClassHTML(m, day, examTitle) {
       const room = clsKey(g, c);
       rows.push(`<tr>${ci === 0 ? `<td rowspan="${cs.length}" class="lb">${g}학년</td>` : ''}<td class="lb">${c}반</td>${S.map(s => {
         if (s.classG.includes(g) && !s.rooms.some(r => r.room === room)) return `<td colspan="${SP}" class="cL">수업</td>`;
-        const r = s.rooms.find(x => x.room === room); if (!r) return `<td colspan="2" class="z">-</td>${sCell(s, room)}`;
-        return `<td>${esc(nameOf(s, `R|${room}|정`))}</td><td>${s.pos.includes(`R|${room}|부`) ? esc(nameOf(s, `R|${room}|부`)) : '<span class="z">-</span>'}</td>${sCell(s, room)}`;
+        const r = s.rooms.find(x => x.room === room), v2 = sub2(s, room);
+        if (!r) return v2 ? `<td><span class="z">-</span></td><td>${esc(v2)}</td>` : '<td colspan="2" class="z">-</td>';
+        return `<td>${esc(nameOf(s, `R|${room}|정`))}</td><td>${v2 ? esc(v2) : '<span class="z">-</span>'}</td>`;
       }).join('')}</tr>`);
     });
   });
   (m.sup.posts || []).filter(p => p.name).forEach((p, i) => rows.push(`<tr>${i === 0 ? `<td rowspan="${(m.sup.posts || []).filter(x => x.name).length}" class="lb cC">복도</td>` : ''}<td class="lb cC">${esc(p.name)}</td>${S.map(s => `<td colspan="${SP}">${esc(nameOf(s, `C|${p.name}`))}</td>`).join('')}</tr>`));
   if (S.some(s => s.pos.some(c => c[0] === 'W'))) rows.push(`<tr><td colspan="2" class="lb">대기</td>${S.map(s => `<td colspan="${SP}" class="cW">${esc(wNames(s))}</td>`).join('')}</tr>`);
   rows.push(`<tr><td colspan="2" class="lb cH">본부 ♣</td>${S.map(s => `<td colspan="${SP}" style="white-space:normal">${esc(m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => t.name).join(', '))}</td>`).join('')}</tr>`);
-  return `<div class="sup fit" style="${supA4Fit(rows.length + 2)}"><div class="ttl">${esc(examTitle)} ${esc(day.md)} 반별 감독표</div><table class="full"><thead>${head}</thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="sup fit" style="${supA4Fit(rows.length + 2)}"><div class="ttl">${esc(examTitle)} ${esc(day.md)} 반별 감독표</div><table class="full"><thead>${head}</thead><tbody>${rows.join('')}</tbody></table>${S.some(s => s.spos.length) ? '<div style="margin-top:1.5mm;font-size:8pt;color:#334155">※ 이름 뒤 * 표시 = 지원 감독</div>' : ''}</div>`;
 }
 function supTeacherHTML(m, examTitle, counts, chk) {
   const S = m.slots;
@@ -1564,13 +1567,13 @@ function buildSupWorkbook(m, examTitle, counts) {
     const S = day.slots;
     const ws = wb.addWorksheet(sheetName(`${day.dot}_반별감독표`), page());
     const cell = mk(ws);
-    const hasS = S.some(s => s.spos.length || Object.keys(supSA(m, s)).length), SP = hasS ? 3 : 2;
+    const SP = 2; // 지원 감독은 제2감독(부) 칸에 '이름*'
     const col0 = j => 3 + j * SP, last = 2 + S.length * SP;
     const span = (r, c, v, o) => { ws.mergeCells(r, c, r, c + SP - 1); cell(r, c, v, o); for (let k = 1; k < SP; k++) cell(r, c + k, null, o && o.fill ? { fill: o.fill } : {}); };
     ws.mergeCells(1, 1, 1, last); cell(1, 1, `${examTitle} ${day.md} 반별 감독표`, { size: 16, bold: true, border: false }); ws.getRow(1).height = 30.75;
     ws.mergeCells(2, 1, 3, 1); cell(2, 1, '학년', { bold: true, fill: 'FFE7E6E6' }); cell(3, 1, null, { fill: 'FFE7E6E6' });
     ws.mergeCells(2, 2, 3, 2); cell(2, 2, '반', { bold: true, fill: 'FFE7E6E6' }); cell(3, 2, null, { fill: 'FFE7E6E6' });
-    S.forEach((s, j) => { const c = col0(j); span(2, c, `${s.p}교시 ${s.time || ''}`.trim(), { bold: true, fill: 'FFC49DD6' }); cell(3, c, '제1감독(정)', { bold: true, fill: 'FFE7E6E6' }); cell(3, c + 1, '제2감독(부)', { bold: true, fill: 'FFE7E6E6' }); if (hasS) cell(3, c + 2, '지원', { bold: true, fill: 'FFD5F5F0' }); });
+    S.forEach((s, j) => { const c = col0(j); span(2, c, `${s.p}교시 ${s.time || ''}`.trim(), { bold: true, fill: 'FFC49DD6' }); cell(3, c, '제1감독(정)', { bold: true, fill: 'FFE7E6E6' }); cell(3, c + 1, '제2감독(부)', { bold: true, fill: 'FFE7E6E6' }); });
     const nameOf = (s, code) => m.teachers.filter(t => ((m.sup.assign || {})[s.key] || {})[t.name] === code).map(t => t.name).join(', ');
     let r = 4;
     m.present.forEach(g => {
@@ -1581,11 +1584,11 @@ function buildSupWorkbook(m, examTitle, counts) {
         cell(r, 2, `${c}반`, { bold: true });
         S.forEach((s, j) => {
           const col = col0(j), rm = s.rooms.find(x => x.room === room);
-          const sup3 = () => { if (hasS) { const on = s.spos.includes(`S|${room}`); cell(r, col + 2, on ? (supSA(m, s)[room] || '') : '-', on ? { fill: 'FFD5F5F0' } : { color: 'FFBBBBBB' }); } };
+          const sn = s.spos.includes(`S|${room}`) && supSA(m, s)[room] ? `${supSA(m, s)[room]}*` : '';
+          const v2 = [s.pos.includes(`R|${room}|부`) ? nameOf(s, `R|${room}|부`) : '', sn].filter(Boolean).join(', ');
           if (!rm && s.classG.includes(g)) { span(r, col, '수업', { color: 'FF94A3B8', fill: 'FFF1F5F9' }); return; }
-          if (!rm) { ws.mergeCells(r, col, r, col + 1); cell(r, col, '-', { color: 'FF94A3B8' }); cell(r, col + 1, null); sup3(); return; }
-          const hasB = s.pos.includes(`R|${room}|부`);
-          cell(r, col, nameOf(s, `R|${room}|정`)); cell(r, col + 1, hasB ? nameOf(s, `R|${room}|부`) : '-', { color: hasB ? undefined : 'FFBBBBBB' }); sup3();
+          if (!rm && !v2) { ws.mergeCells(r, col, r, col + 1); cell(r, col, '-', { color: 'FF94A3B8' }); cell(r, col + 1, null); return; }
+          cell(r, col, rm ? nameOf(s, `R|${room}|정`) : '-', rm ? {} : { color: 'FF94A3B8' }); cell(r, col + 1, v2 || '-', { color: v2 ? undefined : 'FFBBBBBB' });
         });
         r++;
       });
@@ -1595,8 +1598,9 @@ function buildSupWorkbook(m, examTitle, counts) {
     if (S.some(s => s.pos.some(c => c[0] === 'W'))) { ws.mergeCells(r, 1, r, 2); cell(r, 1, '대기', { bold: true }); cell(r, 2, null); S.forEach((s, j) => span(r, col0(j), s.pos.filter(c => c[0] === 'W').map(c => nameOf(s, c)).filter(Boolean).join(', '), { color: 'FFE00000', bold: true })); r++; }
     ws.mergeCells(r, 1, r, 2); cell(r, 1, '본부 ♣', { bold: true, fill: 'FF42C7F1' }); cell(r, 2, null, { fill: 'FF42C7F1' });
     S.forEach((s, j) => span(r, col0(j), m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => t.name).join(', '), { size: 8 }));
+    if (S.some(s => s.spos.length)) { r++; ws.mergeCells(r, 1, r, last); cell(r, 1, '※ 이름 뒤 * 표시 = 지원 감독', { size: 9, border: false, align: { horizontal: 'left', vertical: 'middle' } }); }
     for (let k = 2; k <= r; k++) ws.getRow(k).height = 16.4;
-    ws.getColumn(1).width = 7; ws.getColumn(2).width = 9; for (let c = 3; c <= last; c++) ws.getColumn(c).width = hasS && (c - 3) % 3 === 2 ? 10 : 12;
+    ws.getColumn(1).width = 7; ws.getColumn(2).width = 9; for (let c = 3; c <= last; c++) ws.getColumn(c).width = 12;
     fitA4(ws, r, last);
   });
   // 3) 교사(전체) — 결재용 · 다음 시험 때 '이전 감독 횟수'로 불러올 수 있음
@@ -2865,6 +2869,7 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
   const [view, setView] = useState(sup.teachers.length ? 'grid' : 'list');
   const [dayI, setDayI] = useState(0);
   const [pick, setPick] = useState(null);
+  const [pop, setPop] = useState(null);
   const [gridDay, setGridDay] = useState('all');
   const [q, setQ] = useState('');
   const [newName, setNewName] = useState('');
@@ -2940,12 +2945,52 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
     upd(x => { x.assign = { ...(x.assign || {}), [s.key]: A }; x.sassign = { ...(x.sassign || {}), [s.key]: SA }; });
     say(`✓ ${s.md} ${s.p}교시: ${msg}`);
   };
-  const clickCell = target => {
-    if (!pick) { setPick(target); return; }
-    const same = pick.k === target.k && pick.t === target.t && pick.code === target.code;
-    if (!same) act(pick, target);
-    setPick(null);
+  // 칸을 누르면: 맞바꾸기 모드면 맞바꾸고, 아니면 그 칸 옆에 작업 창(비우기·빈 자리 배치·강제 배정)을 띄운다
+  const clickCell = (target, e) => {
+    if (pick) {
+      const same = pick.k === target.k && pick.t === target.t && pick.code === target.code;
+      if (!same) { if (pick.t && target.code) act(target, { k: target.k, t: pick.t }); else act(pick, target); }
+      setPick(null); return;
+    }
+    setPop({ ...target, x: e ? e.clientX : 200, y: e ? e.clientY : 200 });
   };
+  // 자리(code)의 담당 교사를 바꾼다 (t = null 이면 비움). 교사 조건을 검사하고, 맡던 사람은 미배정으로.
+  const ownerOf = (s, code) => code[0] === 'S' ? supSA(m, s)[code.split('|')[1]] || '' : Object.keys((sup.assign || {})[s.key] || {}).find(n => ((sup.assign || {})[s.key] || {})[n] === code) || '';
+  const setOwner = (s, code, t) => {
+    const A = { ...((sup.assign || {})[s.key] || {}) }, SA = { ...((sup.sassign || {})[s.key] || {}) };
+    if (code[0] === 'S') {
+      const room = code.split('|')[1];
+      if (t) {
+        const err = supCanS(m, s, t, room, A[t] || '') || (Object.keys(SA).some(r => SA[r] === t && r !== room) ? `${t} 선생님은 이미 다른 교실 지원 감독을 맡고 있습니다.` : null);
+        if (err) { say(`⛔ 배치할 수 없습니다 — ${err}`, 'error'); return false; }
+        SA[room] = t;
+      } else delete SA[room];
+    } else {
+      if (t) {
+        const err = supCan(m, s, t, code) || (A[t] && A[t] !== code ? `${t} 선생님은 이미 ${supText(A[t])}을(를) 맡고 있습니다.` : null) || (code[0] === 'R' && Object.values(SA).includes(t) ? `${t} 선생님은 지원 감독 중이라 교실 감독을 겸할 수 없습니다.` : null);
+        if (err) { say(`⛔ 배치할 수 없습니다 — ${err}`, 'error'); return false; }
+      }
+      Object.keys(A).forEach(n => { if (A[n] === code) delete A[n]; });
+      if (t) A[t] = code;
+    }
+    upd(x => { x.assign = { ...(x.assign || {}), [s.key]: A }; x.sassign = { ...(x.sassign || {}), [s.key]: SA }; });
+    say(t ? `✓ ${s.md} ${s.p}교시: ${t} 선생님 → ${supText(code)}` : `🗑 ${s.md} ${s.p}교시 '${supText(code)}' 자리를 비웠습니다. (미배정)`);
+    return true;
+  };
+  // 이 자리를 맡을 수 있는 교사 (이번 시험 부담이 적은 순)
+  const candidates = (s, code) => {
+    const A = (sup.assign || {})[s.key] || {}, SA = supSA(m, s), room = code.split('|')[1];
+    return m.teachers.map(t => t.name).filter(n => {
+      if (code[0] === 'S') return !supCanS(m, s, n, room, A[n] || '') && !Object.keys(SA).some(r => SA[r] === n);
+      return !A[n] && !supCan(m, s, n, code) && !(code[0] === 'R' && Object.values(SA).includes(n));
+    }).sort((a, b) => (counts[a].load - counts[b].load) || (counts[a].sum - counts[b].sum) || a.localeCompare(b, 'ko'));
+  };
+  // 자리만 더하기 (교사 없이 — 미배정으로 생김)
+  const forceAddPos = (k, code) => upd(x => {
+    const off = (x.posOff || {})[k] || [];
+    if (off.includes(code)) x.posOff = { ...x.posOff, [k]: off.filter(c => c !== code) };
+    else x.posAdd = { ...(x.posAdd || {}), [k]: [...new Set([...((x.posAdd || {})[k] || []), code])] };
+  });
   // 강제 배정·삭제 (부감독·대기·지원): 자리 자체를 더하거나 없앤다
   const forceOff = (k, code) => upd(x => {
     const add = ((x.posAdd || {})[k] || []);
@@ -3019,7 +3064,7 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
     upd(x => { x.teachers.push(newTeacher(n)); }); setNewName(''); say(`+ ${n} 선생님을 추가했습니다. (시간표가 없어 수업 제외·같은 과목 자동 찾기는 적용되지 않습니다)`, 'info');
   };
 
-  const views = [['list', `👥 교사 명단 (${m.teachers.length})`], ['cond', '⚙ 배치 조건'], ['grid', '🗂 교사(전체) 편성·수정'], ['day', '📄 일자별 감독표'], ['cls', '🏫 반별 감독표']];
+  const views = [['list', `👥 교사 명단 (${m.teachers.length})`], ['cond', '⚙ 배치 조건'], ['grid', '🗂 교사(전체) 편성·수정'], ['room', '🚪 교실별 편성·수정'], ['day', '📄 일자별 감독표'], ['cls', '🏫 반별 감독표']];
   const top = html`<div className="space-y-2">
     <div className="flex flex-wrap items-center gap-1.5">
       <label className=${`${pbtn} bg-emerald-600 text-white cursor-pointer`}>⬆ 교사 주간시간표 올리기<input id="supTTInput" type="file" accept=".xlsx,.xls,.xlsm" onChange=${onUploadTT} className="hidden" /></label>
@@ -3154,40 +3199,75 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
   const cntCls = d => (d ? 'hidden xl:table-cell' : '');
   const minW = 88 + S.length * 52 + 2 * 34;
   const dl = i => (i > 0 && S[i - 1].d !== S[i].d ? 'border-l-2 border-l-slate-800' : '');
-  // 선택한 칸에 대한 작업: 맞바꾸기 안내 + 강제 배정·삭제 (부감독·대기·지원)
-  const pickBar = (() => {
-    if (!pick) return null;
-    const s = m.slots.find(x => x.key === pick.k); if (!s) return null;
+  // 맞바꾸기 모드 안내 줄
+  const pickBar = pick ? html`<div id="supPickBar" className="flex flex-wrap items-center gap-1.5 mb-2 px-2.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs">
+    <span className="font-semibold text-indigo-800">↔ 맞바꾸기: ${(m.slots.find(x => x.key === pick.k) || {}).md} ${(m.slots.find(x => x.key === pick.k) || {}).p}교시 · ${pick.t ? `${pick.t} 선생님` : supText(pick.code)}</span>
+    <span className="text-indigo-600">→ 같은 열의 다른 칸을 누르세요.</span>
+    <button onClick=${() => setPick(null)} className="ml-auto underline text-indigo-700">취소</button></div>` : null;
+  // 칸 작업 창 (교사 칸 또는 자리 칸을 누르면 그 옆에 뜸)
+  const popBox = (() => {
+    if (!pop) return null;
+    const s = m.slots.find(x => x.key === pop.k); if (!s) return null;
     const A = (sup.assign || {})[s.key] || {}, SA = supSA(m, s);
-    const B = 'px-2 py-1 rounded-md border text-[11px] font-semibold';
-    const items = [];
-    const delBtn = code => html`<button key=${'d' + code} data-force-off=${code} onClick=${() => { forceOff(s.key, code); setPick(null); say(`🗑 ${s.md} ${s.p}교시 '${supText(code)}' 자리를 없앴습니다. (강제 삭제)`); }} className=${`${B} border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100`}>🗑 '${supText(code)}' 자리 없애기</button>`;
-    if (pick.code) { if (/^[WS]\|/.test(pick.code) || /\|부$/.test(pick.code)) items.push(delBtn(pick.code)); }
-    else if (pick.t) {
-      const code = A[pick.t] || '', sr = supRoomsOf(m, s, pick.t);
-      if (code && (code[0] === 'W' || /\|부$/.test(code))) items.push(delBtn(code));
-      sr.forEach(r => items.push(delBtn(`S|${r}`)));
+    const B = 'w-full text-left px-2 py-1 rounded-md border text-[11px] font-semibold';
+    const close = () => setPop(null);
+    const sec = (title, body) => html`<div className="mt-2"><div className="text-[10px] font-bold text-slate-500 mb-1">${title}</div><div className="space-y-1">${body}</div></div>`;
+    const offBtn = code => (/^[WS]\|/.test(code) || /\|부$/.test(code)) ? html`<button key=${'off' + code} data-pop-off=${code} onClick=${() => { forceOff(s.key, code); close(); say(`🗑 ${s.md} ${s.p}교시 '${supText(code)}' 자리를 없앴습니다. (강제 삭제)`); }} className=${`${B} border-rose-200 text-rose-600 hover:bg-rose-50`}>✂ '${supText(code)}' 자리 자체를 없애기</button>` : null;
+    let head = '', body = [];
+    if (pop.t) {
+      const t = pop.t, code = A[t] || '', sr = Object.keys(SA).filter(r => SA[r] === t);
+      head = `${t} 선생님`;
+      const mine = [];
+      if (code) mine.push(html`<button key="clr" data-pop-clear=${code} onClick=${() => { setOwner(s, code, null); close(); }} className=${`${B} border-slate-300 hover:bg-slate-50`}>🗑 '${supText(code)}' 비우기 (미배정으로)</button>`, offBtn(code));
+      sr.forEach(r => mine.push(html`<button key=${'cs' + r} data-pop-clear=${`S|${r}`} onClick=${() => { setOwner(s, `S|${r}`, null); close(); }} className=${`${B} border-slate-300 hover:bg-slate-50`}>🗑 '지원 ${r}' 비우기 (미배정으로)</button>`, offBtn(`S|${r}`)));
+      if (code || sr.length) mine.push(html`<button key="sw" data-pop-swap onClick=${() => { setPick({ k: s.key, t }); close(); }} className=${`${B} border-indigo-200 text-indigo-700 hover:bg-indigo-50`}>↔ 다른 교사와 맞바꾸기</button>`);
+      if (mine.length) body.push(sec('지금 맡은 자리', mine));
+      // 이 교사에게 넣을 수 있는 빈 자리
+      const open = (chk.unfilled[s.key] || []).filter(c => c[0] === 'S' ? !sr.length && !(code && code[0] === 'R') : !code);
+      const ok = open.filter(c => !(c[0] === 'S' ? supCanS(m, s, t, c.split('|')[1], code) : supCan(m, s, t, c) || (c[0] === 'R' && sr.length ? 'x' : null)));
+      const no = open.filter(c => !ok.includes(c));
+      if (open.length) body.push(sec(`배치가 필요한 빈 자리 (${ok.length}/${open.length} 가능)`, [
+        ...ok.map(c => html`<button key=${c} data-pop-fill=${c} onClick=${() => { if (setOwner(s, c, t)) close(); }} className=${`${B} ${c[0] === 'S' ? 'border-teal-300 bg-teal-50 text-teal-800' : c[0] === 'C' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : c[0] === 'W' ? 'border-red-200 text-red-600' : 'border-slate-300'} hover:brightness-95`}>+ ${supText(c)}${c[0] === 'S' && code ? ` (${supText(code)}와 겸함)` : ''}</button>`),
+        no.length > 0 && html`<details key="no" className="text-[10px] text-slate-400"><summary>조건상 못 맡는 자리 ${no.length}개</summary>${no.map(c => html`<div key=${c} title=${c[0] === 'S' ? supCanS(m, s, t, c.split('|')[1], code) : supCan(m, s, t, c)}>· ${supText(c)} — ${(c[0] === 'S' ? supCanS(m, s, t, c.split('|')[1], code) : supCan(m, s, t, c)) || '지원 감독과 겸할 수 없음'}</div>`)}</details>`]));
+      else if (!code) body.push(html`<p key="none" className="mt-2 text-[11px] text-slate-500">이 교시에 비어 있는 자리가 없습니다.</p>`);
+      // 강제 배정
+      const forced = [];
       if (!code) {
         const subRooms = s.rooms.filter(r => !s.pos.includes(`R|${r.room}|부`)).map(r => r.room);
-        items.push(html`<select key="fsub" data-force-sub=${pick.t} value="" onChange=${e => { if (e.target.value) forceAdd(s, pick.t, `R|${e.target.value}|부`); }} className=${`${B} border-slate-300 bg-white`}><option value="">+ 부감독 강제 배정 ▾</option>${subRooms.map(r => html`<option key=${r} value=${r}>${r}(부)</option>`)}</select>`);
+        if (subRooms.length) forced.push(html`<select key="fsub" data-force-sub=${t} value="" onChange=${e => { if (e.target.value) { forceAdd(s, t, `R|${e.target.value}|부`); close(); } }} className=${`${B} border-slate-300 bg-white`}><option value="">+ 부감독 강제 배정 ▾</option>${subRooms.map(r => html`<option key=${r} value=${r}>${r}(부)</option>`)}</select>`);
         const nextW = Math.max(0, ...s.pos.filter(c => c[0] === 'W').map(c => +c.split('|')[1])) + 1;
-        items.push(html`<button key="fw" data-force-w=${pick.t} onClick=${() => forceAdd(s, pick.t, `W|${nextW}`)} className=${`${B} border-red-200 bg-white text-red-600 hover:bg-red-50`}>+ 대기${nextW} 강제 배정</button>`);
+        forced.push(html`<button key="fw" data-force-w=${t} onClick=${() => { forceAdd(s, t, `W|${nextW}`); close(); }} className=${`${B} border-red-200 text-red-600 hover:bg-red-50`}>+ 대기${nextW} 강제 배정</button>`);
       }
       if (!sr.length && !(code && code[0] === 'R')) {
-        const sRooms = GRADES.filter(g => !s.classG.includes(g)).flatMap(g => (m.classes[g] || []).map(c => clsKey(g, c))).filter(r => !SA[r]);
-        items.push(html`<select key="fs" data-force-s=${pick.t} value="" onChange=${e => { if (e.target.value) forceAdd(s, pick.t, `S|${e.target.value}`); }} className=${`${B} border-teal-300 bg-teal-50 text-teal-800`}><option value="">+ 지원 감독 강제 배정 ▾</option>${sRooms.map(r => html`<option key=${r} value=${r}>지원 ${r}${s.spos.includes(`S|${r}`) ? ' (빈 자리)' : ''}</option>`)}</select>`);
+        const sRooms = GRADES.filter(g => !s.classG.includes(g)).flatMap(g => (m.classes[g] || []).map(c => clsKey(g, c))).filter(r => !SA[r] && !s.spos.includes(`S|${r}`));
+        if (sRooms.length) forced.push(html`<select key="fs" data-force-s=${t} value="" onChange=${e => { if (e.target.value) { forceAdd(s, t, `S|${e.target.value}`); close(); } }} className=${`${B} border-teal-300 bg-teal-50 text-teal-800`}><option value="">+ 지원 감독 강제 배정 ▾</option>${sRooms.map(r => html`<option key=${r} value=${r}>지원 ${r}</option>`)}</select>`);
       }
+      if (forced.length) body.push(sec('강제 배정 (자리를 새로 만들어 배치)', forced));
+    } else if (pop.add) {
+      head = '자리 새로 만들기';
+      body.push(sec('강제로 자리 추가 (빈 자리로 생김 → 눌러서 교사 배치)', pop.add.map(c => html`<button key=${c} data-pop-addpos=${c} onClick=${() => { forceAddPos(s.key, c); setPop(null); say(`+ ${s.md} ${s.p}교시 '${supText(c)}' 자리를 만들었습니다. (강제 추가) 눌러서 교사를 배치하세요.`); }} className=${`${B} border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100`}>+ ${supText(c)} 자리</button>`)));
+    } else if (pop.code) {
+      const code = pop.code, owner = ownerOf(s, code), cand = candidates(s, code);
+      head = supText(code);
+      const mine = [];
+      if (owner) mine.push(html`<div key="o" className="text-[11px]">현재: <b>${owner}</b></div>`, html`<button key="clr" data-pop-clear=${code} onClick=${() => { setOwner(s, code, null); close(); }} className=${`${B} border-slate-300 hover:bg-slate-50`}>🗑 ${owner} 선생님 비우기 (미배정으로)</button>`);
+      mine.push(offBtn(code));
+      body.push(sec(owner ? '지금 배치' : '빈 자리', mine.filter(Boolean).length ? mine : [html`<p key="e" className="text-[11px] text-amber-700">아직 배치되지 않았습니다.</p>`]));
+      body.push(sec(`배치할 수 있는 교사 ${cand.length}명 (이번 감독+수업 적은 순)`, cand.length ? html`<div className="grid grid-cols-2 gap-1 max-h-56 overflow-auto pr-1">${cand.map(n => html`<button key=${n} data-pop-teacher=${n} onClick=${() => { if (setOwner(s, code, n)) close(); }} className="text-left px-1.5 py-1 rounded border border-slate-200 hover:bg-indigo-50 text-[11px]"><b>${n}</b> <span className="text-slate-400">${counts[n].load}회${code[0] === 'S' && ((sup.assign || {})[s.key] || {})[n] ? ` · ${supText(((sup.assign || {})[s.key] || {})[n])}` : ''}</span></button>`)}</div>` : html`<p className="text-[11px] text-slate-500">이 시간에 조건에 맞는 빈 교사가 없습니다. 교사(전체) 탭에서 맞바꾸거나 강제 배정하세요.</p>`));
     }
-    if (s.nAdd || s.nOff) items.push(html`<button key="rs" onClick=${() => { resetForced(s.key); setPick(null); }} className=${`${B} border-violet-300 bg-violet-50 text-violet-800`}>↺ 이 교시 강제 변경 되돌리기 (${s.nAdd + s.nOff})</button>`);
-    return html`<div id="supPickBar" className="flex flex-wrap items-center gap-1.5 mb-2 px-2.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-xs">
-      <span className="font-semibold text-indigo-800">선택: ${s.md} ${s.p}교시 · ${pick.t ? `${pick.t} 선생님` : `빈 자리 '${supText(pick.code)}'`}</span>
-      <span className="text-indigo-600">→ 같은 열의 다른 칸을 누르면 맞바꿉니다.</span>${items}
-      <button onClick=${() => setPick(null)} className="ml-auto underline text-indigo-700">선택 취소</button></div>`;
+    if (s.nAdd || s.nOff) body.push(html`<button key="rs" onClick=${() => { resetForced(s.key); close(); }} className=${`${B} mt-2 border-violet-300 bg-violet-50 text-violet-800`}>↺ 이 교시 강제 변경 되돌리기 (${s.nAdd + s.nOff})</button>`);
+    const W = 300, left = Math.max(8, Math.min(pop.x + 6, window.innerWidth - W - 8)), top = Math.max(8, Math.min(pop.y + 6, window.innerHeight - 440));
+    return html`<div>
+      <div className="fixed inset-0 z-40" onClick=${close}></div>
+      <div id="supPop" className="fixed z-50 bg-white rounded-xl shadow-2xl border border-slate-200 p-3 text-xs max-h-[430px] overflow-auto" style=${{ left, top, width: W }}>
+        <div className="flex items-start justify-between gap-2"><div><div className="text-[10px] text-slate-500">${s.md} ${s.p}교시</div><div className="font-bold text-sm text-slate-800">${head}</div></div><button onClick=${close} className="text-slate-400 hover:text-slate-700 text-lg leading-none">×</button></div>
+        ${body}
+      </div></div>`;
   })();
   const gridView = html`<div>
     <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
       <input value=${q} onInput=${e => setQ(e.target.value)} placeholder="🔍 이름 찾기" className="border border-slate-300 rounded-md px-2 py-1 w-32" />
-      <span className="text-slate-500 basis-full lg:basis-auto">칸을 <b>끌어서 같은 열의 다른 교사 칸에 놓으면</b> 두 사람의 자리가 맞바뀝니다. (또는 두 칸을 차례로 클릭) 규칙에 어긋나면 바뀌지 않고 이유를 알려 줍니다. 맨 아래 <b>미배정</b> 줄로 끌면 자리를 비웁니다.</span>
+      <span className="text-slate-500 basis-full lg:basis-auto"><b>칸을 누르면</b> 비우기·빈 자리 배치·강제 배정 창이 뜹니다. <b>끌어서 같은 열의 다른 교사 칸에 놓으면</b> 맞바뀝니다. 규칙에 어긋나면 바뀌지 않고 이유를 알려 줍니다.</span>
       <${Seg} value=${gridDay} onChange=${setGridDay} options=${[['all', '전체 일정'], ...m.days.map((d, i) => [i, d.sh])]} size="xs" />
       ${nSPos > 0 && html`<button id="supRegenS" onClick=${regenSupport} className="px-2 py-1 rounded-md border border-teal-300 bg-teal-50 text-teal-800 font-semibold hover:bg-teal-100">🤝 지원 감독만 다시 배정</button>`}
       ${nForced > 0 && html`<span className="px-2 py-1 rounded-md bg-violet-50 border border-violet-200 text-violet-800">강제 변경 ${nForced}건 <button id="supResetForced" onClick=${() => { if (confirm('강제로 더하거나 없앤 자리를 모두 원래대로 되돌릴까요?')) resetForced(null); }} className="underline ml-1">모두 되돌리기</button></span>`}
@@ -3209,16 +3289,65 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
             ${S.map((s, i) => { const x = supCell(m, s, t.name), err = chk.cellErr[s.key] && chk.cellErr[s.key][t.name], w3 = chk.cellWarn[s.key] && chk.cellWarn[s.key][t.name];
               const tgt = { k: s.key, t: t.name }, can = !x.fixed && (!!x.code || x.sr.length > 0);
               return html`<td key=${s.key} data-cell=${`${s.key}|${t.name}`} title=${err || [x.title, w3].filter(Boolean).join(' · ') || (x.same ? `같은 과목 시험: ${x.same.join(', ')} → 교실 감독 불가` : '')}
-                ...${can ? drag(tgt) : {}} ...${dnd(tgt)} onClick=${() => !x.fixed && clickCell(tgt)}
+                ...${can ? drag(tgt) : {}} ...${dnd(tgt)} onClick=${e => !x.fixed && clickCell(tgt, e)}
                 className=${`border border-slate-300 px-0.5 py-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis ${SUP_KIND_CLS[x.kind] || ''} ${dl(i)} ${can ? 'cursor-grab' : x.fixed ? 'cursor-not-allowed' : 'cursor-pointer'} ${err ? 'ring-2 ring-inset ring-rose-500 !bg-rose-50' : w3 ? 'ring-2 ring-inset ring-amber-400' : ''} ${isPick(s.key, t.name) ? 'ring-2 ring-inset ring-indigo-600 !bg-indigo-50' : ''}`}>${x.kind === 'H' ? x.short : x.text}${!x.code && !x.fixed && x.same ? html`<span className="text-[9px] text-slate-400">동</span>` : ''}</td>`; })}
             ${CNT.map(([lab, k, d]) => html`<td key=${k} className=${`border border-slate-300 text-center ${cntCls(d)} ${k === 'sum' ? 'font-semibold bg-sky-50' : k === 'total' ? 'font-bold bg-amber-50' : k === 'stb' ? 'text-red-600' : k === 'cls' ? 'text-slate-500' : ''}`}
               ...${k === 'sum' ? { 'data-sum': t.name } : k === 'total' ? { 'data-total': t.name } : k === 'cls' ? { 'data-cls-count': t.name } : {}}>${k === 'sum' || k === 'total' || k === 'room' ? c[k] : c[k] || ''}</td>`)}
           </tr>`; })}
           <tr className="bg-amber-50"><td className="sticky left-0 z-[5] bg-amber-100 border border-slate-300 px-2 font-bold text-amber-900">미배정</td>
             ${S.map((s, i) => html`<td key=${s.key} ...${dnd({ k: s.key, zone: true })} onClick=${e => { if (e.target === e.currentTarget && pick && pick.t) clickCell({ k: s.key, zone: true }); }} data-unfilled=${s.key} className=${`border border-slate-300 p-0.5 align-top ${dl(i)}`}><div className="flex flex-col gap-0.5">
-              ${(chk.unfilled[s.key] || []).map(code => html`<span key=${code} ...${drag({ k: s.key, code })} onClick=${() => clickCell({ k: s.key, code })} data-chip=${`${s.key}|${code}`} className=${`px-0.5 rounded border text-[10px] cursor-grab truncate ${isPick(s.key, undefined, code) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-amber-300 text-amber-900'}`}>${supText(code)}</span>`)}</div></td>`)}
+              ${(chk.unfilled[s.key] || []).map(code => html`<span key=${code} ...${drag({ k: s.key, code })} onClick=${e => clickCell({ k: s.key, code }, e)} data-chip=${`${s.key}|${code}`} className=${`px-0.5 rounded border text-[10px] cursor-grab truncate ${isPick(s.key, undefined, code) ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white border-amber-300 text-amber-900'}`}>${supText(code)}</span>`)}</div></td>`)}
             ${CNT.map(([t, , d]) => html`<td key=${t} className=${`border border-slate-300 ${cntCls(d)}`}></td>`)}</tr>
         </tbody>
+      </table>
+    </div>
+  </div>`;
+
+  /* ---- 교실별 편성·수정: 행 = 교실·복도·대기, 열 = 교시, 칸 = 정·부·지원 자리 ---- */
+  const chip = (s, code, label) => {
+    const owner = ownerOf(s, code), err = owner && chk.cellErr[s.key] && chk.cellErr[s.key][owner];
+    const cls = !owner ? 'border-dashed border-amber-400 bg-amber-50 text-amber-800' : code[0] === 'S' ? 'border-teal-300 bg-teal-50 text-teal-900' : code[0] === 'C' ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : code[0] === 'W' ? 'border-red-200 bg-white text-red-600' : 'border-slate-300 bg-white';
+    return html`<button key=${code} data-room-chip=${`${s.key}|${code}`} title=${err || (owner ? `${label} ${owner}` : `${label} — 빈 자리`)} onClick=${e => clickCell({ k: s.key, code }, e)}
+      className=${`w-full flex items-center gap-1 px-1 py-px rounded border text-left truncate ${cls} ${err ? 'ring-2 ring-rose-500' : ''} ${pick && pick.k === s.key && pick.code === code ? 'ring-2 ring-indigo-600' : ''}`}><span className="text-[9px] opacity-70 shrink-0">${label}</span><span className="truncate font-semibold">${owner || '빈자리'}</span></button>`;
+  };
+  const addBtn = (s, opts) => opts.length ? html`<button data-room-add=${s.key} onClick=${e => setPop({ k: s.key, add: opts, x: e.clientX, y: e.clientY })} className="w-full text-[9px] text-slate-400 hover:text-indigo-600 leading-none">+ 자리</button>` : null;
+  const roomRows = [];
+  m.present.forEach(g => (m.classes[g] || []).forEach((c, ci) => {
+    const room = clsKey(g, c);
+    roomRows.push(html`<tr key=${room}>
+      <td className="sticky left-0 z-[5] bg-white border border-slate-300 px-1.5 font-semibold whitespace-nowrap">${room}${ci === 0 ? html`<span className="ml-1 text-[9px] text-slate-400">${g}학년</span>` : ''}</td>
+      ${S.map((s, i) => {
+        const codes = s.pos.filter(x => x.startsWith(`R|${room}|`)), hasS = s.spos.includes(`S|${room}`), cls = s.classG.includes(g) && !s.rooms.some(r => r.room === room);
+        if (cls) return html`<td key=${s.key} className=${`border border-slate-300 text-center text-slate-400 bg-slate-50 ${dl(i)}`}>수업</td>`;
+        const inRoom = s.rooms.some(r => r.room === room), opts = [];
+        if (inRoom && !codes.includes(`R|${room}|부`)) opts.push(`R|${room}|부`);
+        if (!hasS) opts.push(`S|${room}`);
+        return html`<td key=${s.key} className=${`border border-slate-300 p-0.5 align-top ${dl(i)}`}><div className="flex flex-col gap-0.5">
+          ${codes.map(x => chip(s, x, x.endsWith('|정') ? '정' : '부'))}${hasS ? chip(s, `S|${room}`, '지원') : ''}
+          ${!codes.length && !hasS ? html`<span className="text-center text-slate-300">-</span>` : ''}${addBtn(s, opts)}</div></td>`;
+      })}</tr>`);
+  }));
+  (sup.posts || []).filter(p => p.name).forEach(p => roomRows.push(html`<tr key=${'c' + p.name}><td className="sticky left-0 z-[5] bg-emerald-50 border border-slate-300 px-1.5 font-semibold whitespace-nowrap text-emerald-900">${p.name}</td>
+    ${S.map((s, i) => html`<td key=${s.key} className=${`border border-slate-300 p-0.5 ${dl(i)}`}>${s.pos.includes(`C|${p.name}`) ? chip(s, `C|${p.name}`, '복도') : html`<span className="block text-center text-slate-300">-</span>`}</td>`)}</tr>`));
+  roomRows.push(html`<tr key="w"><td className="sticky left-0 z-[5] bg-white border border-slate-300 px-1.5 font-semibold text-red-600">대기</td>
+    ${S.map((s, i) => { const ws = s.pos.filter(c => c[0] === 'W'), nextW = Math.max(0, ...ws.map(c => +c.split('|')[1])) + 1; return html`<td key=${s.key} className=${`border border-slate-300 p-0.5 align-top ${dl(i)}`}><div className="flex flex-col gap-0.5">${ws.map(c => chip(s, c, `대기${c.split('|')[1]}`))}${addBtn(s, [`W|${nextW}`])}</div></td>`; })}</tr>`);
+  roomRows.push(html`<tr key="h"><td className="sticky left-0 z-[5] bg-sky-100 border border-slate-300 px-1.5 font-semibold">본부 ♣</td>
+    ${S.map((s, i) => html`<td key=${s.key} className=${`border border-slate-300 px-1 text-[10px] text-slate-600 ${dl(i)}`}>${m.teachers.filter(t => supCell(m, s, t.name).kind === 'H').map(t => t.name).join(', ') || ''}</td>`)}</tr>`);
+  const roomView = html`<div>
+    <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+      <${Seg} value=${gridDay} onChange=${setGridDay} options=${[['all', '전체 일정'], ...m.days.map((d, i) => [i, d.sh])]} size="xs" />
+      <span className="text-slate-500"><b>자리를 누르면</b> 배치할 수 있는 교사 목록(이번 감독+수업 적은 순)이 뜹니다. 그 자리의 교사를 비우거나, 부감독·대기·지원 자리를 없애거나 <b>+ 자리</b>로 새로 만들 수 있습니다. 점선 = 빈 자리.</span>
+      ${nSPos > 0 && html`<button onClick=${regenSupport} className="px-2 py-1 rounded-md border border-teal-300 bg-teal-50 text-teal-800 font-semibold hover:bg-teal-100">🤝 지원 감독만 다시 배정</button>`}
+    </div>
+    ${pickBar}
+    <div className="overflow-auto border border-slate-300 rounded-lg max-h-[72vh] text-[10.5px] 2xl:text-[11.5px]">
+      <table className="w-full table-fixed border-collapse" style=${{ minWidth: 70 + S.length * 70 }} id="supRoomGrid">
+        <colgroup><col style=${{ width: 70 }} />${S.map(s => html`<col key=${s.key} />`)}</colgroup>
+        <thead className="sticky top-0 z-10">
+          <tr className="bg-slate-100"><th rowSpan="2" className="sticky left-0 z-20 bg-slate-100 border border-slate-300 px-1">교실</th>${D.map(d => html`<th key=${d.d} colSpan=${d.slots.length} className="border border-slate-300 py-1 bg-sky-50">${d.sh}</th>`)}</tr>
+          <tr className="bg-violet-100">${S.map((s, i) => html`<th key=${s.key} className=${`border border-slate-300 px-0.5 py-0.5 ${dl(i)}`}>${s.p}교시<div className="text-[9px] font-normal text-slate-500 truncate">${GRADES.map(g => s.subs[g].join('/')).filter(Boolean).join('·')}</div></th>`)}</tr>
+        </thead>
+        <tbody>${roomRows}</tbody>
       </table>
     </div>
   </div>`;
@@ -3234,7 +3363,7 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
   </div>`;
 
   return html`<div className="space-y-3" id="supTab">${top}
-    ${view === 'list' && listView}${view === 'cond' && condView}${view === 'grid' && gridView}
+    ${view === 'list' && listView}${view === 'cond' && condView}${view === 'grid' && gridView}${view === 'room' && roomView}${popBox}
     ${view === 'day' && pageView('day')}${view === 'cls' && pageView('cls')}
   </div>`;
 }
