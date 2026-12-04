@@ -1013,7 +1013,8 @@ function parseTeacherTT(rows) {
   if (!cols.length) return null;
   const teachers = [], seen = {};
   for (let r = hr + 2; r < rows.length; r++) {
-    const raw = String(rows[r][0] ?? '').trim(); if (!raw) continue;
+    // 앞의 번호 '(1)김민정' · '1. 김민정' · '1 김민정'은 떼고, 뒤의 '(시수)'는 시수로 읽습니다
+    const raw = String(rows[r][0] ?? '').trim().replace(/^[(（\[]\s*\d+\s*[)）\]]\s*|^\d+\s*[.)]?\s+/, ''); if (!raw) continue;
     const m = raw.match(/^(.+?)\s*\(\s*(\d+)\s*\)\s*$/);
     let name = (m ? m[1] : raw).replace(/\s+/g, '');
     if (!/^[가-힣A-Za-z]{2,12}$/.test(name) || /^(합계|소계|계|비고|교사|성명|이름|담당)$/.test(name)) continue;
