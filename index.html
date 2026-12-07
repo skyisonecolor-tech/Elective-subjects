@@ -1051,6 +1051,19 @@ function supDateOf(tt, d, wd) {
 }
 
 // 입력 전체 → 교시별 필요 자리·교사 상태
+// 출력용: '수업 중 강제 편성'을 빼고 싶을 때, 그 교사들의 자리를 비운(=수업으로 되돌린) 사본
+function supFcList(m) { const out = []; m.slots.forEach(s => Object.keys(s.info).forEach(n => { if (s.info[n].fc) out.push([s.key, n]); })); return out; }
+function supWithoutFc(sup, m) {
+  const fc = supFcList(m); if (!fc.length) return sup;
+  const x = deepClone(sup);
+  fc.forEach(([k, n]) => {
+    if (x.assign && x.assign[k]) delete x.assign[k][n];
+    if (x.sassign && x.sassign[k]) Object.keys(x.sassign[k]).forEach(r => { if (x.sassign[k][r] === n) delete x.sassign[k][r]; });
+  });
+  x.forceCls = {};
+  return x;
+}
+
 function supModel(sup, D, sx) {
   const { ctx, roomMap, editors, classesByGrade, times } = sx;
   const { exams, tt } = ctx;
@@ -1491,13 +1504,16 @@ function supTeacherHTML(m, examTitle, counts, chk) {
   const head = `<tr><th rowspan="2">교사</th>${m.days.map(d => `<th colspan="${d.slots.length}" style="background:#DCE6F1">${esc(d.sh)}</th>`).join('')}<th rowspan="2">교실</th><th rowspan="2">복도</th><th rowspan="2">수업</th><th rowspan="2">대기</th><th rowspan="2" style="background:#DDEBF7">합계</th><th rowspan="2">모고</th><th rowspan="2">이전</th><th rowspan="2" class="tot">총계</th></tr>`
     + `<tr>${S.map((s, i) => `<th class="ph"${dl(i)}>${s.p}교시</th>`).join('')}</tr>`;
   const rowOf = t => { const c = counts[t.name]; return `<tr><td class="nm">${esc(t.name)}</td>${S.map((s, i) => { const x = supCell(m, s, t.name), e = chk && chk.cellErr[s.key] && chk.cellErr[s.key][t.name]; return `<td class="${supCls(x)}${e ? ' err' : ''}"${dl(i)}>${esc(x.short || x.text)}</td>`; }).join('')}<td>${c.room}</td><td>${c.cor || ''}</td><td>${c.cls || ''}</td><td>${c.stb || ''}</td><td style="background:#EEF5FB;font-weight:700">${c.sum}</td><td>${c.mock || ''}</td><td>${c.prev || ''}</td><td class="tot">${c.total}</td></tr>`; };
-  // A4 세로 한 장에 30명씩 (머리행은 쪽마다 반복)
-  const per = 32, T = m.teachers, n = Math.max(1, Math.ceil(T.length / per)), sz = Math.ceil(T.length / n);
-  const cols = `<colgroup><col style="width:15mm">${S.map(() => '<col>').join('')}${Array.from({ length: 8 }, () => '<col style="width:7mm">').join('')}</colgroup>`;
-  return Array.from({ length: n }, (_, k) => `<div class="sup tp"><div class="ttl">${esc(examTitle)} 감독 편성표 (교사별)${n > 1 ? ` <span style="font-size:9pt;font-weight:400">(${k + 1}/${n})</span>` : ''}</div><table class="full fx">${cols}<thead>${head}</thead><tbody>${T.slice(k * sz, (k + 1) * sz).map(rowOf).join('')}</tbody></table></div>`);
+  // A4 세로 한 장: 교사 수로 행 높이를, 교시 칸 폭으로 글씨 크기를 정한다 ('3-1(정)'·'2층 후관'이 한 줄에 들어가도록)
+  const T = m.teachers, rowMM = Math.max(2.9, Math.min(7, 252 / (T.length + 2.4)));
+  const slotMM = (190 - 14 - 8 * 6.2) / Math.max(1, S.length);
+  const fs = Math.max(5, Math.min(8.5, rowMM * 2.835 * 0.66, (slotMM - 0.8) / 3.9 / 0.3528));
+  const cols = `<colgroup><col style="width:14mm">${S.map(() => '<col>').join('')}${Array.from({ length: 8 }, () => '<col style="width:6.2mm">').join('')}</colgroup>`;
+  const st = `.sup.tp1 table.fx th,.sup.tp1 table.fx td{font-size:${fs.toFixed(1)}pt;height:${rowMM.toFixed(2)}mm;padding:0 .4pt;line-height:1.05;white-space:nowrap;overflow:hidden;letter-spacing:-.15pt}.sup.tp1 table.fx td.nm{font-size:${Math.min(9, fs + 0.5).toFixed(1)}pt}`;
+  return `<div class="sup tp1"><style>${st}</style><div class="ttl" style="font-size:13pt;margin-bottom:2mm">${esc(examTitle)} 감독 편성표 (교사별)</div><table class="full fx">${cols}<thead>${head}</thead><tbody>${T.map(rowOf).join('')}</tbody></table></div>`;
 }
 function supAllPages(m, examTitle, counts) {
-  return [...m.days.map(d => supDayHTML(m, d, examTitle)), ...m.days.map(d => supClassHTML(m, d, examTitle)), ...[].concat(supTeacherHTML(m, examTitle, counts))];
+  return [...m.days.map(d => supDayHTML(m, d, examTitle)), ...m.days.map(d => supClassHTML(m, d, examTitle)), supTeacherHTML(m, examTitle, counts)];
 }
 
 /* ---- 글자가 칸에 들어가는지 어림하기 (한글 1em, 영문·숫자 0.56em) ---- */
@@ -1644,28 +1660,29 @@ function buildSupWorkbook(m, examTitle, counts) {
     fitA4(ws, r, last);
   });
   // 3) 교사(전체) — 결재용 · 다음 시험 때 '이전 감독 횟수'로 불러올 수 있음
-  const ws = wb.addWorksheet('교사(전체)', page({ orientation: 'landscape', fitToHeight: 0, printTitlesRow: '1:2', margins: { left: .3, right: .3, top: .6, bottom: .45, header: .25, footer: .2 } })); // A4 가로, 폭만 한 장에 맞추고 길면 다음 쪽으로 (머리행 반복)
-  ws.__multiPage = true;
-  ws.headerFooter = { oddHeader: `&C&"맑은 고딕,Bold"&12${examTitle} 감독 편성표 (교사별)`, oddFooter: '&C&8&P / &N' };
+  const ws = wb.addWorksheet('교사(전체)', page({ margins: { left: .3, right: .3, top: .55, bottom: .3, header: .2, footer: .2 } })); // A4 세로 한 장
+  ws.__hwpFont = 0.86;
+  ws.headerFooter = { oddHeader: `&C&"맑은 고딕,Bold"&12&K000000${examTitle} 감독 편성표 (교사별)` }; // &12 바로 뒤에 숫자(2026…)가 오면 글씨 크기로 읽히므로 색 코드로 끊는다
   ws.__hwpTitle = `${examTitle} 감독 편성표 (교사별)`;
   const cell = mk(ws), S = m.slots, nS = S.length, C0 = 2 + nS;
   cell(1, 1, '요일', { bold: true, fill: 'FFE7E6E6' });
   let c = 2; m.days.forEach(d => { if (d.slots.length > 1) ws.mergeCells(1, c, 1, c + d.slots.length - 1); cell(1, c, d.sh, { bold: true, fill: 'FFDCE6F1' }); for (let k = 1; k < d.slots.length; k++) cell(1, c + k, null, { fill: 'FFDCE6F1' }); c += d.slots.length; });
   ['교실', '복도', '수업', '대기', '합계', '모고', '이전', '총계'].forEach((t, k) => { ws.mergeCells(1, C0 + k, 2, C0 + k); cell(1, C0 + k, t, { bold: true, fill: t === '총계' ? 'FFFFF2CC' : 'FFE7E6E6' }); cell(2, C0 + k, null, { fill: t === '총계' ? 'FFFFF2CC' : 'FFE7E6E6' }); });
   cell(2, 1, '교사', { bold: true, fill: 'FFE7E6E6' });
-  S.forEach((s, j) => cell(2, 2 + j, `${s.p}교시`, { size: 8, bold: true, fill: 'FFC49DD6' }));
-  ws.getRow(1).height = 18; ws.getRow(2).height = 16;
+  S.forEach((s, j) => cell(2, 2 + j, `${s.p}교시`, { size: 7.5, bold: true, fill: 'FFC49DD6' }));
+  ws.getRow(1).height = 14; ws.getRow(2).height = 13;
+  const nT = m.teachers.length, rowPt = Math.max(9, Math.min(18, Math.floor((775 - 27) / Math.max(1, nT) * 4) / 4)), fz = Math.max(6, Math.min(9, rowPt * 0.62));
+  for (let q = 1; q <= C0 + 7; q++) { const x = ws.getCell(1, q); if (x.font) x.font = { ...x.font, size: q >= C0 ? 7 : 7.5 }; }
   m.teachers.forEach((t, i) => {
     const r = 3 + i, k = counts[t.name];
-    cell(r, 1, t.name, { bold: true });
-    S.forEach((s, j) => { const x = supCell(m, s, t.name); codeCell(cell, r, 2 + j, { ...x, text: x.short || x.text }); ws.getCell(r, 2 + j).font = { ...ws.getCell(r, 2 + j).font, size: 8 }; });
-    [k.room, k.cor || '', k.cls || '', k.stb || '', k.sum, k.mock || '', k.prev || '', k.total].forEach((v, q) => cell(r, C0 + q, v, { size: 8.5, bold: q === 4 || q === 7, fill: q === 7 ? 'FFFFF2CC' : q === 4 ? 'FFDDEBF7' : undefined }));
-    ws.getRow(r).height = 16;
+    cell(r, 1, t.name, { bold: true, size: Math.min(9, fz + 0.5) });
+    S.forEach((s, j) => { const x = supCell(m, s, t.name); codeCell(cell, r, 2 + j, { ...x, text: x.short || x.text }); const y = ws.getCell(r, 2 + j); y.font = { ...y.font, size: fz }; y.alignment = { vertical: 'middle', horizontal: 'center', shrinkToFit: true }; });
+    [k.room, k.cor || '', k.cls || '', k.stb || '', k.sum, k.mock || '', k.prev || '', k.total].forEach((v, q) => cell(r, C0 + q, v, { size: fz, bold: q === 4 || q === 7, fill: q === 7 ? 'FFFFF2CC' : q === 4 ? 'FFDDEBF7' : undefined }));
+    ws.getRow(r).height = rowPt;
   });
-  // A4 세로 폭(524pt)에 맞춰 열 너비를 정한 뒤, 두 줄이 필요한 칸만 행을 늘린다
-  { const W = 770, nameW = 48, cntW = 24, slotW = Math.max(26, (W - nameW - cntW * 8) / Math.max(1, nS)), u = pt => Math.round((pt / 0.75 - 5) / 7 * 10) / 10;
+  // A4 세로 폭(524pt)에 맞춘 열 너비 → 한 장(fitToPage 1×1)
+  { const W = 524, nameW = 40, cntW = 19, slotW = Math.max(18, (W - nameW - cntW * 8) / Math.max(1, nS)), u = pt => Math.round((pt / 0.75 - 5) / 7 * 10) / 10;
     ws.getColumn(1).width = u(nameW); S.forEach((_, j) => { ws.getColumn(2 + j).width = u(slotW); }); for (let q = 0; q < 8; q++) ws.getColumn(C0 + q).width = u(cntW); }
-  xlGrowRows(ws, 1, 2 + m.teachers.length, C0 + 7);
   ws.views = [{ state: 'frozen', xSplit: 1, ySplit: 2 }];
   return wb;
 }
@@ -1843,7 +1860,7 @@ function hwpxTable(ws, st, ids, opt) {
   const rows = []; for (let r = R0 + 1; r <= nR; r++) rows.push(r);
   const rowPt = r => ws.getRow(r).height || 15;
   const totalH = rows.reduce((a, r) => a + rowPt(r) * 100, 0);
-  const s = opt.noShrink ? 1 : Math.max(0.62, Math.min(1.3, opt.height * 0.97 / totalH)), fs = opt.noShrink ? (opt.fontScale || 1) : Math.max(0.78, Math.min(1.15, s < 1 ? s + 0.1 : s));
+  const s = opt.noShrink ? 1 : Math.max(0.62, Math.min(1.3, opt.height * 0.97 / totalH)), fs = opt.fontScale ? opt.fontScale * Math.min(1, s + 0.05) : opt.noShrink ? 1 : Math.max(0.78, Math.min(1.15, s < 1 ? s + 0.1 : s));
   const rowH = r => Math.round(rowPt(r) * 100 * s);
   const hex = argb => (argb && /^[0-9A-F]{8}$/i.test(argb) ? `#${argb.slice(2)}` : null);
   const trs = rows.map((r, ri) => {
@@ -1885,7 +1902,7 @@ async function buildSupHwpx(m, examTitle, counts) {
     const cp = st.char(15, true), pp = st.para('CENTER', 130);
     paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="${i ? 1 : 0}" columnBreak="0" merged="0"><hp:run charPrIDRef="${cp}">${i === 0 ? secPr : ''}</hp:run><hp:run charPrIDRef="${cp}"><hp:t>${xesc(title)}</hp:t></hp:run></hp:p>`);
     const headRows = 2;
-    paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${st.para('CENTER', 100)}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${st.char(9)}">${hwpxTable(ws, st, ids, { skipRows: skip, width: BW, height: BH - 1500, headRows, noShrink: !!ws.__multiPage, fontScale: ws.__multiPage ? 0.85 : 1 })}<hp:t/></hp:run></hp:p>`);
+    paras.push(`<hp:p id="${ids.p++}" paraPrIDRef="${st.para('CENTER', 100)}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${st.char(9)}">${hwpxTable(ws, st, ids, { skipRows: skip, width: BW, height: BH - 1500, headRows, noShrink: !!ws.__multiPage, fontScale: ws.__hwpFont })}<hp:t/></hp:run></hp:p>`);
   });
   const section = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?><hs:sec ${HWPX_NS}>${paras.join('')}</hs:sec>`;
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -2407,6 +2424,10 @@ function App() {
   const supM = (tab === 'supervise' || busy) && statsD ? supModel(sup, statsD, sx) : null;
   const supChk = supM ? supCheck(supM) : null;
   const supCnt = supM ? supCounts(supM) : null;
+  // 출력(인쇄·파일)용 모델: '수업 중 강제 편성 제외'를 켜면 해당 배정을 뺀 모델로 만든다 (화면 편성은 그대로)
+  const supFcN = supM ? supFcList(supM).length : 0;
+  const supOutM = supM && sup.outHideFc && supFcN ? supModel(supWithoutFc(sup, supM), statsD, sx) : supM;
+  const supOutCnt = supOutM === supM ? supCnt : supCounts(supOutM);
   const onSupTT = async e => {
     const file = e.target.files?.[0]; e.target.value = '';
     if (!file) return;
@@ -2447,9 +2468,9 @@ function App() {
     const base = `${examTitle.replace(/\s+/g, '_')}_감독표`;
     setBusy(true);
     try {
-      if (kind === 'xlsx') { say('감독표 엑셀 만드는 중...', 'info'); await downloadWorkbook(buildSupWorkbook(supM, examTitle, supCnt), `${base}.xlsx`); say(`✅ 감독표 엑셀 다운로드 완료 (일자별 전체 ${supM.days.length}장 · 반별 ${supM.days.length}장 · 교사(전체) 1장, A4 세로)`); }
-      if (kind === 'pdf') { const pages = supAllPages(supM, examTitle, supCnt); const blob = await pagesToPdf(pages, (i, n) => say(`PDF 만드는 중... (${i}/${n}쪽)`, 'info')); downloadBlob(blob, `${base}.pdf`); say(`✅ 감독표 PDF 다운로드 완료 (A4 ${pages.length}쪽)`); }
-      if (kind === 'hwpx') { say('한글(HWPX) 파일 만드는 중...', 'info'); const blob = await buildSupHwpx(supM, examTitle, supCnt); downloadBlob(blob, `${base}.hwpx`); say(`✅ 감독표 한글(HWPX) 다운로드 완료 — 한글 2014 이상에서 열립니다.`); }
+      if (kind === 'xlsx') { say('감독표 엑셀 만드는 중...', 'info'); await downloadWorkbook(buildSupWorkbook(supOutM, examTitle, supOutCnt), `${base}.xlsx`); say(`✅ 감독표 엑셀 다운로드 완료 (일자별 전체 ${supM.days.length}장 · 반별 ${supM.days.length}장 · 교사(전체) 1장, A4 세로)`); }
+      if (kind === 'pdf') { const pages = supAllPages(supOutM, examTitle, supOutCnt); const blob = await pagesToPdf(pages, (i, n) => say(`PDF 만드는 중... (${i}/${n}쪽)`, 'info')); downloadBlob(blob, `${base}.pdf`); say(`✅ 감독표 PDF 다운로드 완료 (A4 ${pages.length}쪽)`); }
+      if (kind === 'hwpx') { say('한글(HWPX) 파일 만드는 중...', 'info'); const blob = await buildSupHwpx(supOutM, examTitle, supOutCnt); downloadBlob(blob, `${base}.hwpx`); say(`✅ 감독표 한글(HWPX) 다운로드 완료 — 한글 2014 이상에서 열립니다.`); }
     } catch (err) { console.error(err); say(`감독표 만들기 오류: ${err.message}`, 'error'); }
     finally { setBusy(false); }
   };
@@ -2642,7 +2663,7 @@ function App() {
           ${tab === 'stats' && !VIEWER && statsD && html`<${StatsTab} sx=${sx} D=${statsD} classesByGrade=${classesByGrade} busy=${busy} onExport=${() => exportFile(4)}
               setThr=${(k, v) => setThrState(x => ({ ...x, [k]: v }))} setTimes=${(pp, v) => setTimesState(x => ({ ...x, [pp]: v }))}
               setEditor=${(k, v) => setEditors(x => ({ ...x, [k]: v }))} setRoom=${(hk, v) => setRoomOv(x => ({ ...x, [hk]: v }))} resetRooms=${() => setRoomOv({})} />`}
-          ${tab === 'supervise' && !VIEWER && supM && html`<${SuperviseTab} sup=${sup} setSup=${setSup} m=${supM} chk=${supChk} counts=${supCnt} examTitle=${examTitle} classesByGrade=${classesByGrade} say=${say}
+          ${tab === 'supervise' && !VIEWER && supM && html`<${SuperviseTab} sup=${sup} setSup=${setSup} m=${supM} chk=${supChk} counts=${supCnt} outM=${supOutM} outCnt=${supOutCnt} fcN=${supFcN} examTitle=${examTitle} classesByGrade=${classesByGrade} say=${say}
               onUploadTT=${onSupTT} onImportPrev=${onSupPrev} onPrevTemplate=${supPrevTemplate} onExport=${exportSup} busy=${busy} />`}
           ${tab === 'absence' && !VIEWER && html`<${AbsencePreview} ab=${ab} setAb=${setAb} ctx=${ctx} classesByGrade=${classesByGrade} presentGrades=${presentGrades} roomMap=${roomMap} onExport=${t => exportFile(3, t)} onExportRooms=${pairs => exportFile(5, null, pairs)} busy=${busy} />`}
         </div>
@@ -2911,7 +2932,7 @@ const SUP_KIND_CLS = { S: 'bg-teal-50 text-teal-800 font-semibold', R: 'bg-white
 function SupBox({ title, sub, children, id }) {
   return html`<div className="border border-slate-200 rounded-xl p-3.5" id=${id}><div className="text-sm font-bold text-slate-800">${title}</div>${sub && html`<p className="text-[11px] text-slate-500 mt-0.5 mb-2">${sub}</p>`}${children}</div>`;
 }
-function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, say, onUploadTT, onImportPrev, onPrevTemplate, onExport, busy }) {
+function SuperviseTab({ sup, setSup, m, chk, counts, outM, outCnt, fcN, examTitle, classesByGrade, say, onUploadTT, onImportPrev, onPrevTemplate, onExport, busy }) {
   const [view, setView] = useState(sup.teachers.length ? 'grid' : 'list');
   const [dayI, setDayI] = useState(0);
   const [pick, setPick] = useState(null);
@@ -3130,11 +3151,15 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
       <label className=${`${pbtn} bg-slate-700 text-white cursor-pointer`} title="[이전 감독 입력 양식] 또는 이 프로그램으로 만든 지난 감독표 엑셀('교사(전체)' 시트)에서 교사별 이전 감독·모고 지원 횟수를 가져옵니다">⬆ 지난 감독표에서 횟수 불러오기<input id="supPrevInput" type="file" accept=".xlsx,.xls,.xlsm" onChange=${onImportPrev} className="hidden" /></label>
       <button id="supPrevTpl" onClick=${onPrevTemplate} title="현재 교사 명단이 채워진 엑셀 양식에 이전 감독·모고 지원 횟수를 입력한 뒤 다시 올리세요" className=${`${pbtn} bg-white text-slate-700 border border-slate-300 hover:bg-slate-50`}>⬇ 이전 감독 입력 양식</button>
       <button id="supGen" onClick=${generate} className=${`${pbtn} bg-indigo-600 text-white`}>⚙ 자동 편성</button>
-      <span className="ml-auto flex flex-wrap gap-1.5">
+      <span className="ml-auto flex flex-wrap items-center gap-1.5">
+        <label id="supHideFcLbl" title="수업 중인데 강제로 감독에 넣은 배정을 인쇄·엑셀·PDF·한글 출력에서 빼고, 그 시간은 원래대로 '수업'으로 표시합니다. (편성 화면은 그대로)"
+          className=${`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold select-none ${fcN ? 'cursor-pointer text-rose-800 border-rose-200' : 'text-slate-400 border-slate-200'}`} style=${fcN ? { background: FC_BG } : undefined}>
+          <input id="supHideFc" type="checkbox" disabled=${!fcN} checked=${!!sup.outHideFc && fcN > 0} onChange=${e => { const v = e.target.checked; upd(x => { x.outHideFc = v; }); say(v ? `출력에서 '수업 중 강제 편성' ${fcN}건을 뺍니다. (그 시간은 '수업'으로 표시)` : `출력에 '수업 중 강제 편성' ${fcN}건을 그대로 넣습니다.`, 'info'); }} />
+          출력에서 수업 중 강제 편성 제외${fcN ? ` (${fcN}건)` : ''}</label>
         <button id="supXl" disabled=${busy || !m.slots.length} onClick=${() => onExport('xlsx')} className=${`${pbtn} bg-emerald-700 text-white`}>⬇ 엑셀</button>
         <button id="supPdf" disabled=${busy || !m.slots.length} onClick=${() => onExport('pdf')} className=${`${pbtn} bg-rose-600 text-white`}>⬇ PDF</button>
         <button id="supHwpx" disabled=${busy || !m.slots.length} onClick=${() => onExport('hwpx')} className=${`${pbtn} bg-sky-700 text-white`}>⬇ 한글(HWPX)</button>
-        <button id="supPrint" disabled=${!m.slots.length} onClick=${() => printPages(supAllPages(m, examTitle, counts), 'a4')} className=${`${pbtn} bg-slate-800 text-white`}>🖨 전체 인쇄</button>
+        <button id="supPrint" disabled=${!m.slots.length} onClick=${() => printPages(supAllPages(outM || m, examTitle, outCnt || counts), 'a4')} className=${`${pbtn} bg-slate-800 text-white`}>🖨 전체 인쇄</button>
       </span>
     </div>
     <div className="flex flex-wrap items-center gap-1.5 text-xs" id="supSummary">
@@ -3419,12 +3444,13 @@ function SuperviseTab({ sup, setSup, m, chk, counts, examTitle, classesByGrade, 
 
   /* ---- 일자별 / 반별 미리보기 ---- */
   const di = Math.min(dayI, Math.max(0, m.days.length - 1)), day = m.days[di];
+  const om = outM || m, hideOn = om !== m; // 미리보기·인쇄도 출력과 같게
   const dayPick = html`<${Seg} value=${di} onChange=${setDayI} options=${m.days.map((d, i) => [i, d.sh])} size="xs" />`;
   const pageView = kind => !day ? html`<p className="p-10 text-center text-slate-400">시험 시간표가 없습니다.</p>` : html`<div>
-    <div className="flex flex-wrap items-center gap-2 mb-2">${dayPick}
-      <button data-print=${`sup-${kind}`} onClick=${() => printPages([kind === 'day' ? supDayHTML(m, day, examTitle) : supClassHTML(m, day, examTitle)], 'a4')} className=${`${pbtn} bg-slate-800 text-white ml-auto`}>🖨 이 날 인쇄 (A4)</button>
-      <button onClick=${() => printPages(m.days.map(d => kind === 'day' ? supDayHTML(m, d, examTitle) : supClassHTML(m, d, examTitle)), 'a4')} className=${`${pbtn} bg-slate-600 text-white`}>🖨 모든 날 인쇄</button></div>
-    <${FitWidth} htmlStr=${kind === 'day' ? supDayHTML(m, day, examTitle, chk) : supClassHTML(m, day, examTitle)} designPx=${190 * MM} />
+    <div className="flex flex-wrap items-center gap-2 mb-2">${dayPick}${hideOn ? html`<span className="px-2 py-0.5 rounded text-[11px] text-rose-800 border border-rose-200" style=${{ background: FC_BG }}>수업 중 강제 편성 ${fcN}건 제외된 출력 모습</span>` : ''}
+      <button data-print=${`sup-${kind}`} onClick=${() => printPages([kind === 'day' ? supDayHTML(om, om.days[di], examTitle) : supClassHTML(om, om.days[di], examTitle)], 'a4')} className=${`${pbtn} bg-slate-800 text-white ml-auto`}>🖨 이 날 인쇄 (A4)</button>
+      <button onClick=${() => printPages(om.days.map(d => kind === 'day' ? supDayHTML(om, d, examTitle) : supClassHTML(om, d, examTitle)), 'a4')} className=${`${pbtn} bg-slate-600 text-white`}>🖨 모든 날 인쇄</button></div>
+    <${FitWidth} htmlStr=${kind === 'day' ? supDayHTML(om, om.days[di], examTitle, hideOn ? null : chk) : supClassHTML(om, om.days[di], examTitle)} designPx=${190 * MM} />
   </div>`;
 
   return html`<div className="space-y-3" id="supTab">${top}
